@@ -89,6 +89,13 @@ usage; ClaudeBar does that and stores the result. It never refreshes the token o
 Claude Code is actively using — that is Claude Code's job, and interfering would sign you
 out.
 
+### Switching from another program
+
+While it runs, ClaudeBar answers three small files under `%LOCALAPPDATA%\ClaudeBar\door\`:
+`accounts.json` names the accounts, `switch.json` (`{"id": "anything", "account": "<uuid>"}`) asks for one
+of them, `result.json` says how it went. Names and ids only, never a sign-in, and only accounts
+ClaudeBar already knows. Limits can be read from `last-usage.json` beside it.
+
 ## Building
 
 .NET 10 SDK, Windows.

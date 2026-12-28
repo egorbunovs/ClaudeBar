@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _countdown = new();
     private readonly DispatcherTimer _onTop = new();
     private CancellationTokenSource _inFlight = new();
+    private Door? _door;
     private TrayController? _tray;
     private bool _mouseDown;
     private bool _dragging;
@@ -98,8 +99,22 @@ public partial class MainWindow : Window
         // Notice sign-ins from anywhere: the pill's own button, /login in a terminal, anything.
         _credentials.Changed += uuid => Dispatcher.Invoke(() => OnCredentialsChanged(uuid));
 
+        // Another program of the user's may ask for a switch; it goes the same way as a click.
+        _door = new Door();
+        _door.Asked += (id, uuid) => Dispatcher.BeginInvoke(async () =>
+        {
+            var target = _switcher.Accounts().FirstOrDefault(a => a.AccountUuid == uuid);
+            var result = target is null
+                ? new AccountSwitcher.Result(false, "ClaudeBar does not know this account.")
+                : await SwitchAccountAsync(target);
+            _door.Reply(id, result.Ok, result.Message);
+        });
+        ShowAtDoor();
+
         await RefreshAsync();
     }
+
+    private void ShowAtDoor() => _door?.Show(_switcher.Accounts().Select(a => (a.AccountUuid, a.Label)));
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
@@ -151,6 +166,8 @@ public partial class MainWindow : Window
 
         Diagnostics.Log(() =>
             $"credentials changed: uuid={uuid} switched={switched} captured={captured?.Label ?? error}");
+
+        ShowAtDoor();
 
         if (switched && captured is not null)
             ShowToast("Account changed", $"Now on {captured.Label}.", 0);
@@ -874,14 +891,16 @@ public partial class MainWindow : Window
         yield return add;
     }
 
-    private async void SwitchAccount(StoredAccount target)
+    private async void SwitchAccount(StoredAccount target) => await SwitchAccountAsync(target);
+
+    private async Task<AccountSwitcher.Result> SwitchAccountAsync(StoredAccount target)
     {
         if (Demo.Enabled)
         {
             Demo.SwitchTo(target.AccountUuid);
             Notify($"Switched to {target.Label}.");
             RenderFromModel();
-            return;
+            return new AccountSwitcher.Result(true, $"Switched to {target.Label}.");
         }
 
         Notify($"Switching to {target.Label}...");
@@ -909,7 +928,7 @@ public partial class MainWindow : Window
 
         Diagnostics.Log(() => $"switch result: ok={result.Ok} rolledBack={result.RolledBack} {result.Message}");
 
-        if (!result.Ok) return;
+        if (!result.Ok) return result;
 
         // Our own write was suppressed, so tell the watcher who is signed in now; otherwise
         // Claude Code's next token refresh would be announced as an account change.
@@ -918,7 +937,8 @@ public partial class MainWindow : Window
         // Draw the new account at once - its last reading, or grey bars - rather than leaving
         // the old account's numbers up until the poll lands.
         RenderFromModel();
-        await RefreshAsync();
+        _ = RefreshAsync();
+        return result;
     }
 
     private void StartLogin()
@@ -1030,6 +1050,7 @@ public partial class MainWindow : Window
         _inFlight.Cancel();
         _usage.Dispose();
         _credentials.Dispose();
+        _door?.Dispose();
         base.OnClosed(e);
     }
 }

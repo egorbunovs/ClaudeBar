@@ -19,6 +19,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <!-- The folders of the PC it was built on stay out of the exe. -->
+    <PathMap>$(MSBuildProjectDirectory)=/ClaudeBar</PathMap>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
